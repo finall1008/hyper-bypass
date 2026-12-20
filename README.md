@@ -54,4 +54,4 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## License
 
-[MIT](LICENSE)
+[MITNC-1.0](LICENSE)
