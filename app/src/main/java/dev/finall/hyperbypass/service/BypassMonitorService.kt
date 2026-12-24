@@ -34,6 +34,7 @@ class BypassMonitorService : Service() {
     private lateinit var powerManager: PowerManager
 
     private var bypassActive = false
+    private var lastPowerEligible = false
     private var lastMatchedPkg: String? = null
     private var lastMatchTimeMs: Long = 0L
     private var pausedSessionPkg: String? = null
@@ -51,10 +52,14 @@ class BypassMonitorService : Service() {
                         wakeup.trySend(Unit)
                     }
                 }
-                Intent.ACTION_POWER_CONNECTED,
+                Intent.ACTION_POWER_CONNECTED -> {
+                    wakeup.trySend(Unit)
+                }
                 Intent.ACTION_SCREEN_ON,
                 Intent.ACTION_SCREEN_OFF -> {
-                    wakeup.trySend(Unit)
+                    if (lastPowerEligible || bypassActive) {
+                        wakeup.trySend(Unit)
+                    }
                 }
             }
         }
@@ -155,8 +160,12 @@ class BypassMonitorService : Service() {
         scope.launch {
             while (isActive) {
                 val nextDelayMs = runSingleTick()
-                withTimeoutOrNull(nextDelayMs) {
+                if (nextDelayMs == Long.MAX_VALUE) {
                     wakeup.receive()
+                } else {
+                    withTimeoutOrNull(nextDelayMs) {
+                        wakeup.receive()
+                    }
                 }
             }
         }
@@ -184,6 +193,7 @@ class BypassMonitorService : Service() {
         }
 
         val powerEligible = telemetry.usbOnline || (cfg.includeWireless && telemetry.wirelessOnline)
+        lastPowerEligible = powerEligible
 
         if (!powerEligible) {
             if (bypassActive || telemetry.bypassVoterActive) {
@@ -207,7 +217,7 @@ class BypassMonitorService : Service() {
                 )
             }
             requestTileRefresh()
-            return 20_000L
+            return Long.MAX_VALUE
         }
 
         val screenOn = powerManager.isInteractive
@@ -339,7 +349,7 @@ class BypassMonitorService : Service() {
         return when {
             bypassActive -> 2000L
             screenOn -> 1500L
-            else -> 10_000L
+            else -> 30_000L
         }
     }
 

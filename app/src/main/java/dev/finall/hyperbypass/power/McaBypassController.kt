@@ -48,7 +48,11 @@ class McaBypassController(private val rootShell: RootShell) {
             echo usb_on=${'$'}(cat /sys/class/power_supply/usb/online 2>/dev/null)
             echo wls_on=${'$'}(cat /sys/class/power_supply/wireless/online 2>/dev/null)
             echo usb_v=${'$'}(cat /sys/class/power_supply/usb/voltage_now 2>/dev/null)
-            echo cp_ibus=${'$'}(cat /sys/class/xm_power/cp_master/ibus 2>/dev/null)
+            if [ "${'$'}(cat /sys/class/power_supply/usb/online 2>/dev/null)" = "1" ] || [ "${'$'}(cat /sys/class/power_supply/wireless/online 2>/dev/null)" = "1" ]; then
+                echo cp_ibus=${'$'}(cat /sys/class/xm_power/cp_master/ibus 2>/dev/null)
+            else
+                echo cp_ibus=0
+            fi
             echo chg_en=${'$'}(cat $CHARGE_ENABLE_PATH 2>/dev/null | tr '\n' '|')
         """.trimIndent()
 
