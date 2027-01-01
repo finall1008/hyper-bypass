@@ -28,14 +28,30 @@ class RootShell {
         return res.ok && res.stdout.trim() == "0"
     }
 
-    fun exec(command: String): ShellResult = synchronized(lock) {
-        for (attempt in 0..1) {
-            try {
-                ensureStarted()
-                val w = writer ?: continue
-                val r = reader ?: continue
-                val token = "__HB_DONE_${seq.incrementAndGet()}__"
+    fun exec(command: String, timeoutMs: Long = 8000L): ShellResult = synchronized(lock) {
+        try {
+            ensureStarted()
+            val w = writer ?: return ShellResult(ok = false, stdout = "", exitCode = -1)
+            val r = reader ?: return ShellResult(ok = false, stdout = "", exitCode = -1)
+            val token = "__HB_DONE_${seq.incrementAndGet()}__"
 
+            val completed = java.util.concurrent.atomic.AtomicBoolean(false)
+            val timedOut = java.util.concurrent.atomic.AtomicBoolean(false)
+            val watchdog = Thread({
+                try {
+                    Thread.sleep(timeoutMs)
+                    if (!completed.get()) {
+                        timedOut.set(true)
+                        closeLocked()
+                    }
+                } catch (_: InterruptedException) {
+                }
+            }, "RootShell-watchdog").apply {
+                isDaemon = true
+                start()
+            }
+
+            try {
                 w.write(command)
                 w.newLine()
                 w.write("printf '\\n%s:%d\\n' '$token' \$?")
@@ -53,15 +69,22 @@ class RootShell {
                     if (out.isNotEmpty()) out.append('\n')
                     out.append(line)
                 }
-                return ShellResult(ok = exitCode == 0, stdout = out.toString().trim(), exitCode = exitCode)
+                if (timedOut.get()) {
+                    ShellResult(ok = false, stdout = "", exitCode = -1)
+                } else {
+                    ShellResult(ok = exitCode == 0, stdout = out.toString().trim(), exitCode = exitCode)
+                }
             } catch (_: Exception) {
                 closeLocked()
-                if (attempt == 1) {
-                    return ShellResult(ok = false, stdout = "", exitCode = -1)
-                }
+                ShellResult(ok = false, stdout = "", exitCode = -1)
+            } finally {
+                completed.set(true)
+                watchdog.interrupt()
             }
+        } catch (_: Exception) {
+            closeLocked()
+            ShellResult(ok = false, stdout = "", exitCode = -1)
         }
-        return ShellResult(ok = false, stdout = "", exitCode = -1)
     }
 
     fun close() = synchronized(lock) {
