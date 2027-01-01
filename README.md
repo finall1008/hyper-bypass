@@ -1,5 +1,7 @@
 # HyperBypass
 
+[English](README.en.md) | 简体中文
+
 面向 **小米澎湃 OS 4（Android 17 / Surge MCA）Root 设备** 的自动硬件旁路供电与超级岛/背屏状态工具。
 
 当设备外接供电并启动自定义目标应用（如高负载游戏）时，HyperBypass 通过小米 Surge MCA 充电投票接口切断电池充放回路，改为外接电源直供主板；同时利用 Android 16/17 原生 `Promoted Ongoing` 通知将当前电流、温度、输入电压与电量实时展示在主屏超级岛及背屏。
@@ -51,6 +53,15 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - `RELEASE_KEY_PASSWORD`
 
 ---
+
+## 本地化 / Localization
+
+界面文案通过 Android 字符串资源本地化：默认资源为中文，`values-en` 提供英文；应用会自动跟随系统语言。
+英文说明文档见 [README.en.md](README.en.md)。
+
+UI text is localized through Android string resources: Chinese is the default
+resource set and English is provided in `values-en`. The app follows the system
+language automatically.
 
 ## License
 

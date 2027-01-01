@@ -3,6 +3,7 @@ package dev.finall.hyperbypass.service
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import dev.finall.hyperbypass.HyperBypassApp
+import dev.finall.hyperbypass.R
 import dev.finall.hyperbypass.data.OverrideMode
 
 class BypassTileService : TileService() {
@@ -34,21 +35,29 @@ class BypassTileService : TileService() {
         when (cfg.overrideMode) {
             OverrideMode.FORCE_ON -> {
                 tile.state = Tile.STATE_ACTIVE
-                tile.label = "强制旁路"
-                tile.subtitle = if (rt.bypassActive) "${rt.telemetry.batteryCurrentMa}mA" else "等待插电"
+                tile.label = getString(R.string.tile_force_on)
+                tile.subtitle = if (rt.bypassActive) {
+                    "${rt.telemetry.batteryCurrentMa}mA"
+                } else {
+                    getString(R.string.tile_force_on_waiting)
+                }
             }
             OverrideMode.PAUSED -> {
                 tile.state = Tile.STATE_INACTIVE
-                tile.label = "旁路已暂停"
-                tile.subtitle = "正常充电"
+                tile.label = getString(R.string.tile_paused)
+                tile.subtitle = getString(R.string.tile_normal_charging)
             }
             OverrideMode.AUTO -> {
                 tile.state = if (rt.bypassActive) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-                tile.label = if (rt.bypassActive) "旁路运行中" else "旁路自动"
+                tile.label = if (rt.bypassActive) {
+                    getString(R.string.tile_auto_running)
+                } else {
+                    getString(R.string.tile_auto)
+                }
                 tile.subtitle = if (rt.bypassActive) {
                     rt.activeTriggerLabel.ifBlank { "${rt.telemetry.batteryCurrentMa}mA" }
                 } else {
-                    "${cfg.targetPackages.size} 个应用"
+                    getString(R.string.tile_target_count, cfg.targetPackages.size)
                 }
             }
         }

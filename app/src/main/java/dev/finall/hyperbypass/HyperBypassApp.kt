@@ -18,7 +18,7 @@ data class RuntimeSnapshot(
     val activeTriggerLabel: String = "",
     val foregroundPackage: String? = null,
     val telemetry: PowerTelemetry = PowerTelemetry(),
-    val lastEventMessage: String = "尚未检测"
+    val lastEventMessage: String = ""
 )
 
 class HyperBypassApp : Application() {

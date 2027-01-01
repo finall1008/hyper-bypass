@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HyperBypass</string>
+    <string name="tile_label">Bypass charging</string>
+
+    <!-- Quick Settings tile -->
+    <string name="tile_force_on">Force bypass</string>
+    <string name="tile_force_on_waiting">Waiting for charger</string>
+    <string name="tile_paused">Bypass paused</string>
+    <string name="tile_normal_charging">Normal charging</string>
+    <string name="tile_auto_running">Bypass active</string>
+    <string name="tile_auto">Bypass auto</string>
+    <string name="tile_target_count">%1$d apps</string>
+
+    <!-- Notification channels -->
+    <string name="channel_island_name">Bypass charging island</string>
+    <string name="channel_island_desc">Shows live battery current and temperature on HyperIsland while bypass is active</string>
+    <string name="channel_standby_name">Background standby monitor</string>
+    <string name="channel_standby_desc">Silent service notification while plugged in and monitoring selected apps</string>
+
+    <!-- Standby notification -->
+    <string name="standby_title">HyperBypass standby</string>
+    <string name="standby_text_plugged">Plugged in · monitoring %1$d selected apps</string>
+    <string name="standby_text_unplugged">Standby · will monitor %1$d apps when plugged in</string>
+
+    <!-- Island notification -->
+    <string name="island_action_resume">Resume charging</string>
+    <string name="island_chip_bypass">Byp %1$s</string>
+    <string name="island_title_bypass">Bypass · %1$s</string>
+    <string name="island_content_usb">USB %1$s · %2$s</string>
+    <string name="island_content_wireless">Wireless · %1$s</string>
+    <string name="island_label_manual">Manual</string>
+    <string name="island_label_running">Active</string>
+
+    <!-- Monitor / status messages -->
+    <string name="status_not_checked">Not checked yet</string>
+    <string name="status_service_started">Monitor service started</string>
+    <string name="status_service_stopped">Service stopped; charging restored</string>
+    <string name="status_waiting_root">Waiting for root permission from SukiSU</string>
+    <string name="status_unplugged_standby">Unplugged · sleeping in standby</string>
+    <string name="status_plugged_charging">Plugged in · charging normally</string>
+    <string name="status_paused_manual">Bypass paused manually</string>
+    <string name="status_manual_mode">Manual mode</string>
+    <string name="status_force_bypass_active">Manual force bypass active</string>
+    <string name="status_force_bypass_low_battery">Battery below %1$d%% — force bypass deferred</string>
+    <string name="status_auto_disabled">Auto bypass is off</string>
+    <string name="status_session_resumed">Charging restored for this session (%1$s)</string>
+    <string name="status_auto_low_battery">Battery below %1$d%% — keeping normal charging</string>
+    <string name="status_auto_activated">Bypass active for %1$s</string>
+    <string name="status_exit_debounce">Switch-out debounce hold (%1$s)</string>
+    <string name="status_plugged_foreground">Plugged in · foreground: %1$s</string>
+    <string name="status_plugged_waiting">Plugged in · waiting for a target app</string>
+    <string name="trigger_default_bypass">Bypass charging</string>
+
+    <!-- Main screen -->
+    <string name="screen_title">HyperBypass bypass charging</string>
+    <string name="state_bypass_active">Bypass active (direct power)</string>
+    <string name="state_external_charging">Plugged in · charging (not bypassed)</string>
+    <string name="state_unplugged_standby">Unplugged · standby</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="metric_battery_current">Battery current</string>
+    <string name="metric_battery_temp">Battery temp</string>
+    <string name="metric_usb_voltage">USB voltage</string>
+    <string name="metric_battery_level">Battery level</string>
+    <string name="mode_auto">Auto</string>
+    <string name="mode_force_bypass">Force bypass</string>
+    <string name="mode_paused">Paused</string>
+    <string name="notice_mode_auto">Switched to auto app-trigger mode</string>
+    <string name="notice_mode_force">Switched to manual force bypass (activates when plugged in)</string>
+    <string name="notice_mode_paused">Bypass paused; normal charging restored</string>
+    <string name="notice_refreshed">Live current and node status refreshed</string>
+    <string name="notice_no_root">Root permission not granted</string>
+    <string name="check_section_title">Environment &amp; HyperIsland check</string>
+    <string name="check_root_title">SukiSU root permission</string>
+    <string name="check_root_ok">Granted</string>
+    <string name="check_root_missing">Allow in SukiSU</string>
+    <string name="check_mca_title">Surge MCA bypass node</string>
+    <string name="check_mca_ok">charge_enable available</string>
+    <string name="check_mca_missing">Node not found</string>
+    <string name="check_notif_title">System notifications</string>
+    <string name="check_notif_ok">Enabled</string>
+    <string name="check_notif_missing">Tap to allow</string>
+    <string name="check_promoted_title">HyperIsland / live updates</string>
+    <string name="check_promoted_ok">Promoted supported</string>
+    <string name="check_promoted_missing">Enable in system settings</string>
+    <string name="check_battery_title">Unrestricted background</string>
+    <string name="check_battery_ok">Exempted</string>
+    <string name="check_battery_missing">Recommended</string>
+    <string name="policy_section_title">Trigger policy</string>
+    <string name="policy_auto_title">Auto-monitor target apps</string>
+    <string name="policy_auto_summary">Monitors only while plugged in and screen on; unplugging restores charging</string>
+    <string name="policy_wireless_title">Enable bypass on wireless charging too</string>
+    <string name="policy_wireless_summary">Also controls wl_quick / wl_buck nodes</string>
+    <string name="policy_min_battery_title">Minimum battery to enable</string>
+    <string name="policy_debounce_title">Switch-out debounce delay</string>
+    <string name="unit_seconds">%1$d s</string>
+    <string name="apps_section_title">Custom trigger packages (%1$d selected)</string>
+    <string name="apps_search_hint">Search app name or package</string>
+    <string name="filter_all">All</string>
+    <string name="filter_selected">Selected (%1$d)</string>
+    <string name="filter_third_party">Third-party</string>
+    <string name="apps_loading">Loading installed apps…</string>
+</resources>

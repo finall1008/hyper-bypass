@@ -41,11 +41,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.finall.hyperbypass.HyperBypassApp
+import dev.finall.hyperbypass.R
 import dev.finall.hyperbypass.RuntimeSnapshot
 import dev.finall.hyperbypass.data.BypassConfig
 import dev.finall.hyperbypass.data.OverrideMode
@@ -132,9 +134,9 @@ class MainActivity : ComponentActivity() {
                         app.preferences.setOverrideMode(mode)
                         BypassMonitorService.start(this@MainActivity)
                         notice = when (mode) {
-                            OverrideMode.AUTO -> "已切换到自动包名监听模式"
-                            OverrideMode.FORCE_ON -> "已切换到手动强制旁路（插电时激活）"
-                            OverrideMode.PAUSED -> "已暂停旁路，恢复正常充电"
+                            OverrideMode.AUTO -> getString(R.string.notice_mode_auto)
+                            OverrideMode.FORCE_ON -> getString(R.string.notice_mode_force)
+                            OverrideMode.PAUSED -> getString(R.string.notice_mode_paused)
                         }
                     },
                     onToggleAuto = { enabled ->
@@ -168,7 +170,11 @@ class MainActivity : ComponentActivity() {
                             val tel = withContext(Dispatchers.IO) { app.controller.readTelemetry() }
                             app.updateRuntime { it.copy(telemetry = tel) }
                             permissionTick.value++
-                            notice = if (tel.rootGranted) "已刷新实时电流与节点状态" else "未获得 Root 权限"
+                            notice = if (tel.rootGranted) {
+                                getString(R.string.notice_refreshed)
+                            } else {
+                                getString(R.string.notice_no_root)
+                            }
                         }
                     },
                     onRequestNotifPermission = {
@@ -284,7 +290,7 @@ private fun HyperBypassScreen(
     val accentAmber = Color(0xFFD97706)
 
     Scaffold(
-        topBar = { TopAppBar(title = "HyperBypass 旁路供电") }
+        topBar = { TopAppBar(title = stringResource(R.string.screen_title)) }
     ) { padding ->
         LazyColumn(
             modifier = Modifier
@@ -321,23 +327,23 @@ private fun HyperBypassScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = when {
-                                        runtime.bypassActive -> "旁路直供运行中"
-                                        tel.isExternalPowerConnected -> "外接充电中（未旁路）"
-                                        else -> "未插电待机"
+                                        runtime.bypassActive -> stringResource(R.string.state_bypass_active)
+                                        tel.isExternalPowerConnected -> stringResource(R.string.state_external_charging)
+                                        else -> stringResource(R.string.state_unplugged_standby)
                                     },
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
                             TextButton(
-                                text = "刷新",
+                                text = stringResource(R.string.action_refresh),
                                 onClick = onRefreshTelemetry,
                                 colors = ButtonDefaults.textButtonColors()
                             )
                         }
 
                         Text(
-                            text = runtime.lastEventMessage,
+                            text = runtime.lastEventMessage.ifBlank { stringResource(R.string.status_not_checked) },
                             fontSize = 13.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
@@ -348,13 +354,13 @@ private fun HyperBypassScreen(
                         ) {
                             MetricTile(
                                 modifier = Modifier.weight(1f),
-                                label = "电池电流",
+                                label = stringResource(R.string.metric_battery_current),
                                 value = "${tel.batteryCurrentMa} mA",
                                 highlight = runtime.bypassActive && kotlin.math.abs(tel.batteryCurrentMa) <= 80
                             )
                             MetricTile(
                                 modifier = Modifier.weight(1f),
-                                label = "电池温度",
+                                label = stringResource(R.string.metric_battery_temp),
                                 value = String.format(Locale.US, "%.1f°C", tel.batteryTempC)
                             )
                         }
@@ -364,7 +370,7 @@ private fun HyperBypassScreen(
                         ) {
                             MetricTile(
                                 modifier = Modifier.weight(1f),
-                                label = "USB 电压",
+                                label = stringResource(R.string.metric_usb_voltage),
                                 value = if (tel.usbVoltageMv > 0) {
                                     String.format(Locale.US, "%.2f V", tel.usbVoltageMv / 1000f)
                                 } else {
@@ -373,7 +379,7 @@ private fun HyperBypassScreen(
                             )
                             MetricTile(
                                 modifier = Modifier.weight(1f),
-                                label = "当前电量",
+                                label = stringResource(R.string.metric_battery_level),
                                 value = if (tel.batteryPercent >= 0) "${tel.batteryPercent}%" else "--"
                             )
                         }
@@ -385,19 +391,19 @@ private fun HyperBypassScreen(
                         ) {
                             ModeButton(
                                 modifier = Modifier.weight(1f),
-                                text = "自动",
+                                text = stringResource(R.string.mode_auto),
                                 selected = config.overrideMode == OverrideMode.AUTO,
                                 onClick = { onModeSelect(OverrideMode.AUTO) }
                             )
                             ModeButton(
                                 modifier = Modifier.weight(1f),
-                                text = "强制旁路",
+                                text = stringResource(R.string.mode_force_bypass),
                                 selected = config.overrideMode == OverrideMode.FORCE_ON,
                                 onClick = { onModeSelect(OverrideMode.FORCE_ON) }
                             )
                             ModeButton(
                                 modifier = Modifier.weight(1f),
-                                text = "暂停",
+                                text = stringResource(R.string.mode_paused),
                                 selected = config.overrideMode == OverrideMode.PAUSED,
                                 onClick = { onModeSelect(OverrideMode.PAUSED) }
                             )
@@ -422,15 +428,38 @@ private fun HyperBypassScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "环境与超级岛自检",
+                            text = stringResource(R.string.check_section_title),
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold
                         )
-                        CheckRow("SukiSU Root 权限", tel.rootGranted, if (tel.rootGranted) "已授权" else "请在 SukiSU 中允许")
-                        CheckRow("Surge MCA 旁路节点", tel.mcaSupported, if (tel.mcaSupported) "charge_enable 可用" else "未检测到节点")
-                        CheckRow("系统通知权限", notifEnabled, if (notifEnabled) "已开启" else "点此授权", onRequestNotifPermission)
-                        CheckRow("超级岛 / 实时更新", promotedEnabled, if (promotedEnabled) "已晋升支持" else "去系统开启", onOpenPromotedSettings)
-                        CheckRow("后台无限制保活", batteryUnrestricted, if (batteryUnrestricted) "已豁免" else "建议豁免", onOpenBatterySettings)
+                        CheckRow(
+                            stringResource(R.string.check_root_title),
+                            tel.rootGranted,
+                            if (tel.rootGranted) stringResource(R.string.check_root_ok) else stringResource(R.string.check_root_missing)
+                        )
+                        CheckRow(
+                            stringResource(R.string.check_mca_title),
+                            tel.mcaSupported,
+                            if (tel.mcaSupported) stringResource(R.string.check_mca_ok) else stringResource(R.string.check_mca_missing)
+                        )
+                        CheckRow(
+                            stringResource(R.string.check_notif_title),
+                            notifEnabled,
+                            if (notifEnabled) stringResource(R.string.check_notif_ok) else stringResource(R.string.check_notif_missing),
+                            onRequestNotifPermission
+                        )
+                        CheckRow(
+                            stringResource(R.string.check_promoted_title),
+                            promotedEnabled,
+                            if (promotedEnabled) stringResource(R.string.check_promoted_ok) else stringResource(R.string.check_promoted_missing),
+                            onOpenPromotedSettings
+                        )
+                        CheckRow(
+                            stringResource(R.string.check_battery_title),
+                            batteryUnrestricted,
+                            if (batteryUnrestricted) stringResource(R.string.check_battery_ok) else stringResource(R.string.check_battery_missing),
+                            onOpenBatterySettings
+                        )
                     }
                 }
             }
@@ -443,7 +472,7 @@ private fun HyperBypassScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "触发策略",
+                            text = stringResource(R.string.policy_section_title),
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -453,9 +482,9 @@ private fun HyperBypassScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("自动监测目标应用", fontSize = 15.sp)
+                                Text(stringResource(R.string.policy_auto_title), fontSize = 15.sp)
                                 Text(
-                                    "仅在插电且亮屏时监听，拔线自动恢复充电",
+                                    stringResource(R.string.policy_auto_summary),
                                     fontSize = 12.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                 )
@@ -469,9 +498,9 @@ private fun HyperBypassScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("无线充电也启用旁路", fontSize = 15.sp)
+                                Text(stringResource(R.string.policy_wireless_title), fontSize = 15.sp)
                                 Text(
-                                    "同步控制 wl_quick / wl_buck 节点",
+                                    stringResource(R.string.policy_wireless_summary),
                                     fontSize = 12.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                 )
@@ -480,14 +509,14 @@ private fun HyperBypassScreen(
                         }
 
                         StepperRow(
-                            title = "最低启用电量保护",
+                            title = stringResource(R.string.policy_min_battery_title),
                             valueText = "${config.minBatteryPercent}%",
                             onMinus = { onStepMinBattery(-5) },
                             onPlus = { onStepMinBattery(5) }
                         )
                         StepperRow(
-                            title = "切出防抖延迟",
-                            valueText = "${config.exitDebounceSeconds} 秒",
+                            title = stringResource(R.string.policy_debounce_title),
+                            valueText = stringResource(R.string.unit_seconds, config.exitDebounceSeconds),
                             onMinus = { onStepDebounce(-1) },
                             onPlus = { onStepDebounce(1) }
                         )
@@ -503,14 +532,14 @@ private fun HyperBypassScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "自定义触发包名（已选 ${config.targetPackages.size} 个）",
+                            text = stringResource(R.string.apps_section_title, config.targetPackages.size),
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                         TextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
-                            label = "搜索应用名或包名",
+                            label = stringResource(R.string.apps_search_hint),
                             modifier = Modifier.fillMaxWidth()
                         )
                         Row(
@@ -519,19 +548,19 @@ private fun HyperBypassScreen(
                         ) {
                             ModeButton(
                                 modifier = Modifier.weight(1f),
-                                text = "全部",
+                                text = stringResource(R.string.filter_all),
                                 selected = filterMode == 0,
                                 onClick = { filterMode = 0 }
                             )
                             ModeButton(
                                 modifier = Modifier.weight(1f),
-                                text = "已选 (${config.targetPackages.size})",
+                                text = stringResource(R.string.filter_selected, config.targetPackages.size),
                                 selected = filterMode == 1,
                                 onClick = { filterMode = 1 }
                             )
                             ModeButton(
                                 modifier = Modifier.weight(1f),
-                                text = "第三方",
+                                text = stringResource(R.string.filter_third_party),
                                 selected = filterMode == 2,
                                 onClick = { filterMode = 2 }
                             )
@@ -543,7 +572,7 @@ private fun HyperBypassScreen(
             if (loadingApps) {
                 item {
                     Text(
-                        text = "正在加载已安装应用…",
+                        text = stringResource(R.string.apps_loading),
                         modifier = Modifier.padding(16.dp),
                         fontSize = 14.sp
                     )

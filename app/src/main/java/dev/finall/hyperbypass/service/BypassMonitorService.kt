@@ -12,6 +12,7 @@ import android.service.quicksettings.TileService
 import android.content.ComponentName
 import android.util.Log
 import dev.finall.hyperbypass.HyperBypassApp
+import dev.finall.hyperbypass.R
 import dev.finall.hyperbypass.data.OverrideMode
 import dev.finall.hyperbypass.notify.IslandNotificationManager
 import dev.finall.hyperbypass.notify.IslandState
@@ -89,7 +90,7 @@ class BypassMonitorService : Service() {
         }
         registerReceiver(systemReceiver, filter, RECEIVER_NOT_EXPORTED)
 
-        app.updateRuntime { it.copy(serviceRunning = true, lastEventMessage = "监听服务已启动") }
+        app.updateRuntime { it.copy(serviceRunning = true, lastEventMessage = getString(R.string.status_service_started)) }
         startMonitorLoop()
         observeConfigChanges()
     }
@@ -138,7 +139,7 @@ class BypassMonitorService : Service() {
                 bypassActive = false,
                 activeTriggerPackage = null,
                 activeTriggerLabel = "",
-                lastEventMessage = "服务已停止并恢复充电"
+                lastEventMessage = getString(R.string.status_service_stopped)
             )
         }
         scope.cancel()
@@ -186,7 +187,7 @@ class BypassMonitorService : Service() {
                     serviceRunning = true,
                     bypassActive = false,
                     telemetry = telemetry,
-                    lastEventMessage = "等待 SukiSU 授予 Root 权限"
+                    lastEventMessage = getString(R.string.status_waiting_root)
                 )
             }
             return 4000L
@@ -213,7 +214,7 @@ class BypassMonitorService : Service() {
                     activeTriggerPackage = null,
                     activeTriggerLabel = "",
                     telemetry = telemetry,
-                    lastEventMessage = "未插电 · 已休眠待机"
+                    lastEventMessage = getString(R.string.status_unplugged_standby)
                 )
             }
             requestTileRefresh()
@@ -234,41 +235,41 @@ class BypassMonitorService : Service() {
         var triggerPkg: String? = null
         var triggerLabel = ""
         var manualForced = false
-        var statusMsg = "已插电 · 正常充电中"
+        var statusMsg = getString(R.string.status_plugged_charging)
 
         when (cfg.overrideMode) {
             OverrideMode.PAUSED -> {
                 shouldBypass = false
-                statusMsg = "已手动暂停旁路"
+                statusMsg = getString(R.string.status_paused_manual)
             }
             OverrideMode.FORCE_ON -> {
                 if (batteryEnough) {
                     shouldBypass = true
                     manualForced = true
                     triggerPkg = topFg
-                    triggerLabel = if (topFg != null) resolveAppLabel(topFg) else "手动模式"
-                    statusMsg = "手动强制旁路供电中"
+                    triggerLabel = if (topFg != null) resolveAppLabel(topFg) else getString(R.string.status_manual_mode)
+                    statusMsg = getString(R.string.status_force_bypass_active)
                 } else {
-                    statusMsg = "电量低于 ${cfg.minBatteryPercent}%，暂缓强制旁路"
+                    statusMsg = getString(R.string.status_force_bypass_low_battery, cfg.minBatteryPercent)
                 }
             }
             OverrideMode.AUTO -> {
                 if (!cfg.autoEnabled) {
-                    statusMsg = "自动旁路已关闭"
+                    statusMsg = getString(R.string.status_auto_disabled)
                 } else {
                     val matched = fgPackages.firstOrNull { it in cfg.targetPackages }
                     if (matched != null) {
                         lastMatchedPkg = matched
                         lastMatchTimeMs = now
                         if (matched == pausedSessionPkg) {
-                            statusMsg = "当前会话已临时恢复充电 (${resolveAppLabel(matched)})"
+                            statusMsg = getString(R.string.status_session_resumed, resolveAppLabel(matched))
                         } else if (!batteryEnough) {
-                            statusMsg = "电量低于 ${cfg.minBatteryPercent}%，保持充电"
+                            statusMsg = getString(R.string.status_auto_low_battery, cfg.minBatteryPercent)
                         } else {
                             shouldBypass = true
                             triggerPkg = matched
                             triggerLabel = resolveAppLabel(matched)
-                            statusMsg = "已为 $triggerLabel 激活旁路供电"
+                            statusMsg = getString(R.string.status_auto_activated, triggerLabel)
                         }
                     } else if (bypassActive && lastMatchedPkg != null &&
                         (now - lastMatchTimeMs) < cfg.exitDebounceSeconds * 1000L &&
@@ -277,7 +278,7 @@ class BypassMonitorService : Service() {
                         shouldBypass = true
                         triggerPkg = lastMatchedPkg
                         triggerLabel = resolveAppLabel(lastMatchedPkg!!)
-                        statusMsg = "切出防抖保持中 ($triggerLabel)"
+                        statusMsg = getString(R.string.status_exit_debounce, triggerLabel)
                     } else {
                         if (pausedSessionPkg != null && lastMatchedPkg != null &&
                             (now - lastMatchTimeMs) >= cfg.exitDebounceSeconds * 1000L
@@ -286,9 +287,9 @@ class BypassMonitorService : Service() {
                         }
                         lastMatchedPkg = null
                         statusMsg = if (topFg != null) {
-                            "插电监听中 · 前台: ${resolveAppLabel(topFg)}"
+                            getString(R.string.status_plugged_foreground, resolveAppLabel(topFg))
                         } else {
-                            "插电监听中 · 等待目标应用启动"
+                            getString(R.string.status_plugged_waiting)
                         }
                     }
                 }
@@ -307,7 +308,7 @@ class BypassMonitorService : Service() {
             app.islandManager.updateIsland(
                 IslandState(
                     active = true,
-                    triggerLabel = triggerLabel.ifBlank { "旁路供电" },
+                    triggerLabel = triggerLabel.ifBlank { getString(R.string.trigger_default_bypass) },
                     triggerPackage = triggerPkg,
                     manualForced = manualForced,
                     telemetry = telemetry

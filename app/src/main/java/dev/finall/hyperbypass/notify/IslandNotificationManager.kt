@@ -31,6 +31,17 @@ data class IslandContent(
     val contentText: String
 )
 
+internal data class IslandStrings(
+    val chipBypassFormat: String,
+    val titleFormat: String,
+    val usbFormat: String,
+    val wirelessFormat: String,
+    val manualLabel: String,
+    val runningLabel: String,
+    val chipMaxLength: Int,
+    val labelMaxLength: Int
+)
+
 class IslandNotificationManager(private val context: Context) {
 
     private val nm: NotificationManager = context.getSystemService(NotificationManager::class.java)
@@ -40,10 +51,10 @@ class IslandNotificationManager(private val context: Context) {
     fun ensureChannels() {
         val islandChannel = NotificationChannel(
             CHANNEL_ISLAND,
-            "旁路供电超级岛",
+            context.getString(R.string.channel_island_name),
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "旁路供电激活时在超级岛和背屏实时显示电池电流与温度"
+            description = context.getString(R.string.channel_island_desc)
             setSound(null, null)
             enableVibration(false)
             enableLights(false)
@@ -53,10 +64,10 @@ class IslandNotificationManager(private val context: Context) {
 
         val standbyChannel = NotificationChannel(
             CHANNEL_STANDBY,
-            "后台监听待机",
+            context.getString(R.string.channel_standby_name),
             NotificationManager.IMPORTANCE_MIN
         ).apply {
-            description = "插电亮屏时监听自定义应用启动的静默服务通知"
+            description = context.getString(R.string.channel_standby_desc)
             setSound(null, null)
             enableVibration(false)
             setShowBadge(false)
@@ -93,13 +104,13 @@ class IslandNotificationManager(private val context: Context) {
         lastStandbyState = targetCount to pluggedIn
         val openIntent = openAppPendingIntent()
         val text = if (pluggedIn) {
-            "已插电 · 正在监听 $targetCount 个自定义应用"
+            context.getString(R.string.standby_text_plugged, targetCount)
         } else {
-            "待机中 · 插电后自动监测 $targetCount 个应用"
+            context.getString(R.string.standby_text_unplugged, targetCount)
         }
         return NotificationCompat.Builder(context, CHANNEL_STANDBY)
             .setSmallIcon(R.drawable.ic_bypass_bolt)
-            .setContentTitle("HyperBypass 待机")
+            .setContentTitle(context.getString(R.string.standby_title))
             .setContentText(text)
             .setOngoing(true)
             .setSilent(true)
@@ -117,7 +128,7 @@ class IslandNotificationManager(private val context: Context) {
      */
     fun buildIslandNotification(state: IslandState): Notification {
         ensureChannels()
-        val content = buildIslandContent(state)
+        val content = buildIslandContent(state, islandStrings())
 
         val pauseAction = PendingIntent.getBroadcast(
             context,
@@ -142,7 +153,7 @@ class IslandNotificationManager(private val context: Context) {
             .setShortCriticalText(content.chipText)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(openAppPendingIntent())
-            .addAction(0, "恢复充电", pauseAction)
+            .addAction(0, context.getString(R.string.island_action_resume), pauseAction)
             .build()
     }
 
@@ -166,6 +177,17 @@ class IslandNotificationManager(private val context: Context) {
         lastStandbyState = null
     }
 
+    private fun islandStrings(): IslandStrings = IslandStrings(
+        chipBypassFormat = context.getString(R.string.island_chip_bypass),
+        titleFormat = context.getString(R.string.island_title_bypass),
+        usbFormat = context.getString(R.string.island_content_usb),
+        wirelessFormat = context.getString(R.string.island_content_wireless),
+        manualLabel = context.getString(R.string.island_label_manual),
+        runningLabel = context.getString(R.string.island_label_running),
+        chipMaxLength = context.resources.getInteger(R.integer.island_chip_max_length),
+        labelMaxLength = context.resources.getInteger(R.integer.island_label_max_length)
+    )
+
     private fun openAppPendingIntent(): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -186,7 +208,10 @@ class IslandNotificationManager(private val context: Context) {
         private const val REQ_OPEN = 101
         private const val REQ_PAUSE = 102
 
-        internal fun buildIslandContent(state: IslandState): IslandContent {
+        internal fun buildIslandContent(
+            state: IslandState,
+            strings: IslandStrings
+        ): IslandContent {
             val t = state.telemetry
             val tempStr = String.format(Locale.US, "%.1f°C", t.batteryTempC)
             val tempShort = String.format(Locale.US, "%.0f°", t.batteryTempC)
@@ -198,20 +223,26 @@ class IslandNotificationManager(private val context: Context) {
                 "--"
             }
 
-            // Keep short critical text compact (<= 7 chars) for HyperIsland pill & rear screen.
+            // Keep short critical text compact for HyperIsland pill & rear screen.
             val chipText = if (kotlin.math.abs(t.batteryCurrentMa) <= 80) {
-                "旁路 $tempShort"
+                String.format(Locale.US, strings.chipBypassFormat, tempShort)
             } else {
                 "${t.batteryCurrentMa}mA"
-            }.take(7)
+            }.take(strings.chipMaxLength)
 
-            val shortLabel = formatShortLabel(state.triggerLabel, state.manualForced)
-            val title = "旁路 · $shortLabel"
+            val shortLabel = formatShortLabel(
+                state.triggerLabel,
+                state.manualForced,
+                strings.manualLabel,
+                strings.runningLabel,
+                strings.labelMaxLength
+            )
+            val title = String.format(Locale.US, strings.titleFormat, shortLabel)
             val subText = "$ibatCompact · $tempStr"
             val contentText = if (t.usbOnline || t.usbVoltageMv > 0) {
-                "USB $vbusStr · $percentStr"
+                String.format(Locale.US, strings.usbFormat, vbusStr, percentStr)
             } else {
-                "无线直供 · $percentStr"
+                String.format(Locale.US, strings.wirelessFormat, percentStr)
             }
 
             return IslandContent(
@@ -222,10 +253,16 @@ class IslandNotificationManager(private val context: Context) {
             )
         }
 
-        internal fun formatShortLabel(label: String, manualForced: Boolean): String {
-            if (manualForced) return "手动"
+        internal fun formatShortLabel(
+            label: String,
+            manualForced: Boolean,
+            manualLabel: String,
+            runningLabel: String,
+            maxLength: Int
+        ): String {
+            if (manualForced) return manualLabel
             val trimmed = label.trim()
-            if (trimmed.isEmpty()) return "运行"
+            if (trimmed.isEmpty()) return runningLabel
 
             val colonIdx = trimmed.indexOfFirst { it == '：' || it == ':' }
             val candidate = if (colonIdx in 1 until trimmed.length - 1) {
@@ -234,7 +271,7 @@ class IslandNotificationManager(private val context: Context) {
             } else {
                 trimmed
             }
-            return candidate.take(6)
+            return candidate.take(maxLength)
         }
 
         internal fun formatCompactCurrentMa(ma: Int): String = when {
