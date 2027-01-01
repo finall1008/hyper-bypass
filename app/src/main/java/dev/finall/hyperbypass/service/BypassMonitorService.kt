@@ -12,9 +12,13 @@ import android.service.quicksettings.TileService
 import android.content.ComponentName
 import android.util.Log
 import dev.finall.hyperbypass.HyperBypassApp
+import dev.finall.hyperbypass.R
 import dev.finall.hyperbypass.data.OverrideMode
 import dev.finall.hyperbypass.notify.IslandNotificationManager
 import dev.finall.hyperbypass.notify.IslandState
+import dev.finall.hyperbypass.policy.BypassPolicy
+import dev.finall.hyperbypass.policy.PolicyInput
+import dev.finall.hyperbypass.policy.Reason
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,6 +42,7 @@ class BypassMonitorService : Service() {
     private var lastMatchedPkg: String? = null
     private var lastMatchTimeMs: Long = 0L
     private var pausedSessionPkg: String? = null
+    private var lastDecisionReason: Reason? = null
     private val labelCache = HashMap<String, String>()
 
     private val systemReceiver = object : BroadcastReceiver() {
@@ -89,7 +94,7 @@ class BypassMonitorService : Service() {
         }
         registerReceiver(systemReceiver, filter, RECEIVER_NOT_EXPORTED)
 
-        app.updateRuntime { it.copy(serviceRunning = true, lastEventMessage = "监听服务已启动") }
+        app.updateRuntime { it.copy(serviceRunning = true, lastEventMessage = getString(R.string.status_service_started)) }
         startMonitorLoop()
         observeConfigChanges()
     }
@@ -97,15 +102,25 @@ class BypassMonitorService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_PAUSE_CURRENT -> {
-                val cfg = app.preferences.current
-                if (cfg.overrideMode == OverrideMode.FORCE_ON) {
-                    app.preferences.setOverrideMode(OverrideMode.AUTO)
-                } else if (lastMatchedPkg != null) {
-                    pausedSessionPkg = lastMatchedPkg
-                } else {
-                    app.preferences.setOverrideMode(OverrideMode.PAUSED)
-                }
                 scope.launch {
+                    app.preferences.update { it.copy(sessionOverride = false) }
+                    val cfg = app.preferences.current
+                    if (cfg.overrideMode == OverrideMode.FORCE_ON) {
+                        app.preferences.setOverrideMode(OverrideMode.PAUSED)
+                    } else {
+                        val liveFg = try {
+                            app.controller.getForegroundPackages()
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                        val target = liveFg.firstOrNull { it in cfg.targetPackages }
+                            ?: lastMatchedPkg?.takeIf { it in cfg.targetPackages }
+                        if (target != null) {
+                            pausedSessionPkg = target
+                        } else {
+                            app.preferences.setOverrideMode(OverrideMode.PAUSED)
+                        }
+                    }
                     app.controller.disableBypass()
                     wakeup.trySend(Unit)
                 }
@@ -138,7 +153,7 @@ class BypassMonitorService : Service() {
                 bypassActive = false,
                 activeTriggerPackage = null,
                 activeTriggerLabel = "",
-                lastEventMessage = "服务已停止并恢复充电"
+                lastEventMessage = getString(R.string.status_service_stopped)
             )
         }
         scope.cancel()
@@ -186,7 +201,7 @@ class BypassMonitorService : Service() {
                     serviceRunning = true,
                     bypassActive = false,
                     telemetry = telemetry,
-                    lastEventMessage = "等待 SukiSU 授予 Root 权限"
+                    lastEventMessage = getString(R.string.status_waiting_root)
                 )
             }
             return 4000L
@@ -196,6 +211,9 @@ class BypassMonitorService : Service() {
         lastPowerEligible = powerEligible
 
         if (!powerEligible) {
+            if (cfg.sessionOverride) {
+                app.preferences.update { it.copy(sessionOverride = false) }
+            }
             if (bypassActive || telemetry.bypassVoterActive) {
                 app.controller.disableBypass()
                 telemetry = app.controller.readTelemetry()
@@ -204,6 +222,7 @@ class BypassMonitorService : Service() {
             bypassActive = false
             lastMatchedPkg = null
             pausedSessionPkg = null
+            lastDecisionReason = Reason.NO_POWER
             app.islandManager.cancelIsland()
             app.islandManager.updateStandbyIfChanged(cfg.targetPackages.size, pluggedIn = false)
             app.updateRuntime {
@@ -213,7 +232,7 @@ class BypassMonitorService : Service() {
                     activeTriggerPackage = null,
                     activeTriggerLabel = "",
                     telemetry = telemetry,
-                    lastEventMessage = "未插电 · 已休眠待机"
+                    lastEventMessage = getString(R.string.status_unplugged_standby)
                 )
             }
             requestTileRefresh()
@@ -228,70 +247,59 @@ class BypassMonitorService : Service() {
         }
         val topFg = fgPackages.firstOrNull()
         val now = System.currentTimeMillis()
-        val batteryEnough = telemetry.batteryPercent < 0 || telemetry.batteryPercent >= cfg.minBatteryPercent
 
-        var shouldBypass = false
-        var triggerPkg: String? = null
-        var triggerLabel = ""
-        var manualForced = false
-        var statusMsg = "已插电 · 正常充电中"
+        val decision = BypassPolicy.evaluate(
+            PolicyInput(
+                config = cfg,
+                telemetry = telemetry,
+                foregroundPackages = fgPackages,
+                nowMs = now,
+                lastMatchedPkg = lastMatchedPkg,
+                lastMatchTimeMs = lastMatchTimeMs,
+                pausedSessionPkg = pausedSessionPkg,
+                bypassActive = bypassActive,
+                previousReason = lastDecisionReason
+            )
+        )
+        lastDecisionReason = decision.reason
 
-        when (cfg.overrideMode) {
-            OverrideMode.PAUSED -> {
-                shouldBypass = false
-                statusMsg = "已手动暂停旁路"
-            }
-            OverrideMode.FORCE_ON -> {
-                if (batteryEnough) {
-                    shouldBypass = true
-                    manualForced = true
-                    triggerPkg = topFg
-                    triggerLabel = if (topFg != null) resolveAppLabel(topFg) else "手动模式"
-                    statusMsg = "手动强制旁路供电中"
-                } else {
-                    statusMsg = "电量低于 ${cfg.minBatteryPercent}%，暂缓强制旁路"
-                }
-            }
-            OverrideMode.AUTO -> {
-                if (!cfg.autoEnabled) {
-                    statusMsg = "自动旁路已关闭"
-                } else {
-                    val matched = fgPackages.firstOrNull { it in cfg.targetPackages }
-                    if (matched != null) {
-                        lastMatchedPkg = matched
-                        lastMatchTimeMs = now
-                        if (matched == pausedSessionPkg) {
-                            statusMsg = "当前会话已临时恢复充电 (${resolveAppLabel(matched)})"
-                        } else if (!batteryEnough) {
-                            statusMsg = "电量低于 ${cfg.minBatteryPercent}%，保持充电"
-                        } else {
-                            shouldBypass = true
-                            triggerPkg = matched
-                            triggerLabel = resolveAppLabel(matched)
-                            statusMsg = "已为 $triggerLabel 激活旁路供电"
-                        }
-                    } else if (bypassActive && lastMatchedPkg != null &&
-                        (now - lastMatchTimeMs) < cfg.exitDebounceSeconds * 1000L &&
-                        batteryEnough
-                    ) {
-                        shouldBypass = true
-                        triggerPkg = lastMatchedPkg
-                        triggerLabel = resolveAppLabel(lastMatchedPkg!!)
-                        statusMsg = "切出防抖保持中 ($triggerLabel)"
-                    } else {
-                        if (pausedSessionPkg != null && lastMatchedPkg != null &&
-                            (now - lastMatchTimeMs) >= cfg.exitDebounceSeconds * 1000L
-                        ) {
-                            pausedSessionPkg = null
-                        }
-                        lastMatchedPkg = null
-                        statusMsg = if (topFg != null) {
-                            "插电监听中 · 前台: ${resolveAppLabel(topFg)}"
-                        } else {
-                            "插电监听中 · 等待目标应用启动"
-                        }
-                    }
-                }
+        if (decision.matchedPkg != null) {
+            lastMatchedPkg = decision.matchedPkg
+            lastMatchTimeMs = now
+        } else if (lastMatchedPkg != null &&
+            (now - lastMatchTimeMs) >= cfg.exitDebounceSeconds * 1000L
+        ) {
+            pausedSessionPkg = null
+            lastMatchedPkg = null
+        }
+
+        val shouldBypass = decision.shouldBypass
+        val triggerPkg = decision.triggerPkg
+        val manualForced = decision.manualForced
+
+        val triggerLabel = when (decision.reason) {
+            Reason.MANUAL_SESSION, Reason.MANUAL_FORCE ->
+                if (topFg != null) resolveAppLabel(topFg) else getString(R.string.status_manual_mode)
+            Reason.AUTO_APP, Reason.SESSION_PAUSED, Reason.LOW_BATTERY ->
+                triggerPkg?.let { resolveAppLabel(it) } ?: ""
+            else -> ""
+        }
+
+        val statusMsg = when (decision.reason) {
+            Reason.NO_POWER -> getString(R.string.status_unplugged_standby)
+            Reason.PAUSED -> getString(R.string.status_paused_manual)
+            Reason.MANUAL_SESSION -> getString(R.string.status_session_bypass)
+            Reason.MANUAL_FORCE -> getString(R.string.status_force_bypass_active)
+            Reason.AUTO_APP -> getString(R.string.status_auto_activated, triggerLabel)
+            Reason.SESSION_PAUSED -> getString(
+                R.string.status_session_resumed,
+                triggerPkg?.let { resolveAppLabel(it) } ?: ""
+            )
+            Reason.LOW_BATTERY -> getString(R.string.status_auto_low_battery, cfg.minBatteryPercent)
+            Reason.IDLE -> if (topFg != null) {
+                getString(R.string.status_plugged_foreground, resolveAppLabel(topFg))
+            } else {
+                getString(R.string.status_plugged_waiting)
             }
         }
 
@@ -307,7 +315,7 @@ class BypassMonitorService : Service() {
             app.islandManager.updateIsland(
                 IslandState(
                     active = true,
-                    triggerLabel = triggerLabel.ifBlank { "旁路供电" },
+                    triggerLabel = triggerLabel.ifBlank { getString(R.string.trigger_default_bypass) },
                     triggerPackage = triggerPkg,
                     manualForced = manualForced,
                     telemetry = telemetry
