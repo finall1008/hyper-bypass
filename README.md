@@ -1,5 +1,7 @@
 # HyperBypass
 
+[English](README.en.md) | 简体中文
+
 面向 **小米澎湃 OS 4（Android 17 / Surge MCA）Root 设备** 的自动硬件旁路供电与超级岛/背屏状态工具。
 
 当设备外接供电并启动自定义目标应用（如高负载游戏）时，HyperBypass 通过小米 Surge MCA 充电投票接口切断电池充放回路，改为外接电源直供主板；同时利用 Android 16/17 原生 `Promoted Ongoing` 通知将当前电流、温度、输入电压与电量实时展示在主屏超级岛及背屏。
@@ -52,6 +54,48 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ---
 
+## 自动化 / Automation
+
+HyperBypass 通过导出广播接收器 `dev.finall.hyperbypass.receiver.AutomationReceiver`
+提供外部自动化接口（仅支持模式、会话、同步与查询，不提供任何 shell 能力）。
+
+```bash
+adb shell am broadcast -p dev.finall.hyperbypass -a dev.finall.hyperbypass.action.SET_MODE --es mode force
+adb shell am broadcast -p dev.finall.hyperbypass -a dev.finall.hyperbypass.action.SET_MODE --es mode auto
+adb shell am broadcast -p dev.finall.hyperbypass -a dev.finall.hyperbypass.action.SET_SESSION --ez enabled true
+adb shell am broadcast -p dev.finall.hyperbypass -a dev.finall.hyperbypass.action.SET_SESSION --ez enabled false
+adb shell am broadcast -p dev.finall.hyperbypass -a dev.finall.hyperbypass.action.QUERY
+```
+
+- `SET_MODE`：`mode` 取 `auto` / `force`（或 `force_on`）/ `paused`（大小写不敏感），可选附带 `session` 布尔值同步设置会话旁路。
+- `SET_SESSION`：`enabled` 布尔值（或字符串 `state`: `on`/`off`/`true`/`false`/`1`/`0`），用于设置一次会话旁路。
+- `SYNC`：仅唤醒监听服务重新同步状态。
+- `QUERY`：立即广播当前缓存状态。
+
+状态变化及 `QUERY` 响应会广播 `dev.finall.hyperbypass.action.STATE`，包含以下 extras：
+`override_mode`、`session_override`、`bypass_active`、`bypass_unhealthy`、
+`external_power`、`battery_percent`、`battery_current_ma`、`battery_temp_c`、
+`usb_voltage_mv`、`reason`。
+
+在 **Tasker** 中可使用 *Intent Received* 事件监听 `dev.finall.hyperbypass.action.STATE`，
+并用 *Send Intent* 动作控制：Action=`dev.finall.hyperbypass.action.SET_MODE`，
+Extra `mode:force`，Target=Broadcast Receiver，Package `dev.finall.hyperbypass`，
+Class `dev.finall.hyperbypass.receiver.AutomationReceiver`。MacroDroid 可通过
+「发送意图 / Intent Received」触发器与动作实现同样流程。
+
+---
+
+## 本地化 / Localization
+
+界面文案通过 Android 字符串资源本地化：默认资源为中文，`values-en` 提供英文；应用会自动跟随系统语言。
+英文说明文档见 [README.en.md](README.en.md)。
+
+UI text is localized through Android string resources: Chinese is the default
+resource set and English is provided in `values-en`. The app follows the system
+language automatically.
+
 ## License
 
 [MITNC-1.0](LICENSE)
+
+> 提示：自动化广播需要应用进程可被唤醒。请确保 HyperBypass 已在系统设置中允许自启动/后台无限制；正常情况下前台监听服务运行时会直接接收。
