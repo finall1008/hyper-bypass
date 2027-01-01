@@ -18,7 +18,9 @@ data class BypassConfig(
     val minBatteryPercent: Int = 20,
     val exitDebounceSeconds: Int = 2,
     val includeWireless: Boolean = false,
-    val overrideMode: OverrideMode = OverrideMode.AUTO
+    val overrideMode: OverrideMode = OverrideMode.AUTO,
+    val sessionOverride: Boolean = false,
+    val weakAdapterAutoExit: Boolean = false
 )
 
 class BypassPreferences(context: Context) {
@@ -44,6 +46,8 @@ class BypassPreferences(context: Context) {
                 .putInt(KEY_EXIT_DEBOUNCE, 2)
                 .putBoolean(KEY_INCLUDE_WIRELESS, false)
                 .putString(KEY_OVERRIDE_MODE, OverrideMode.AUTO.name)
+                .putBoolean(KEY_SESSION_OVERRIDE, false)
+                .putBoolean(KEY_WEAK_ADAPTER_AUTO_EXIT, false)
                 .apply()
         }
         return readFromPrefs()
@@ -58,7 +62,9 @@ class BypassPreferences(context: Context) {
             minBatteryPercent = prefs.getInt(KEY_MIN_BATTERY, 20).coerceIn(5, 80),
             exitDebounceSeconds = prefs.getInt(KEY_EXIT_DEBOUNCE, 2).coerceIn(0, 30),
             includeWireless = prefs.getBoolean(KEY_INCLUDE_WIRELESS, false),
-            overrideMode = mode
+            overrideMode = mode,
+            sessionOverride = prefs.getBoolean(KEY_SESSION_OVERRIDE, false),
+            weakAdapterAutoExit = prefs.getBoolean(KEY_WEAK_ADAPTER_AUTO_EXIT, false)
         )
     }
 
@@ -71,6 +77,8 @@ class BypassPreferences(context: Context) {
             .putInt(KEY_EXIT_DEBOUNCE, next.exitDebounceSeconds.coerceIn(0, 30))
             .putBoolean(KEY_INCLUDE_WIRELESS, next.includeWireless)
             .putString(KEY_OVERRIDE_MODE, next.overrideMode.name)
+            .putBoolean(KEY_SESSION_OVERRIDE, next.sessionOverride)
+            .putBoolean(KEY_WEAK_ADAPTER_AUTO_EXIT, next.weakAdapterAutoExit)
             .apply()
         _configFlow.value = next
         return next
@@ -103,6 +111,8 @@ class BypassPreferences(context: Context) {
         private const val KEY_EXIT_DEBOUNCE = "exit_debounce_seconds"
         private const val KEY_INCLUDE_WIRELESS = "include_wireless"
         private const val KEY_OVERRIDE_MODE = "override_mode"
+        private const val KEY_SESSION_OVERRIDE = "session_override"
+        private const val KEY_WEAK_ADAPTER_AUTO_EXIT = "weak_adapter_auto_exit"
 
         val DEFAULT_SUGGESTED_PACKAGES = listOf(
             "com.miHoYo.Yuanshen",

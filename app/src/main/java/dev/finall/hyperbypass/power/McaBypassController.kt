@@ -35,6 +35,12 @@ data class PowerTelemetry(
  */
 class McaBypassController(private val rootShell: RootShell) {
 
+    @Volatile
+    private var lastWriteAtMs: Long = 0L
+
+    @Volatile
+    private var lastWriteWasEnable: Boolean? = null
+
     fun checkRoot(): Boolean = rootShell.isRootAvailable()
 
     fun readTelemetry(): PowerTelemetry {
@@ -73,7 +79,16 @@ class McaBypassController(private val rootShell: RootShell) {
         val usbVuv = map["usb_v"]?.toLongOrNull() ?: 0L
         val tempTenth = map["temp"]?.toIntOrNull() ?: 0
         val chgEn = map["chg_en"].orEmpty()
-        val voterActive = chgEn.contains("eff_client:$VOTER_CLIENT 0")
+        // "quick" is the target that actually gates charging. "buck" can stay at 0
+        // while the battery is full (held by the system's own term_recharge vote),
+        // so matching "eff_client:hyper_bypass 0" anywhere would false-positive.
+        // The client label shown in the readback is the last writer, not necessarily
+        // us, so rely on quick's effective value instead.
+        // chg_en is captured with `tr '\n' '|'`, so split on both '|' and newlines.
+        val voterActive = chgEn.split('|', '\n').any { part ->
+            val trimmed = part.trim()
+            trimmed.startsWith("quick ") && trimmed.endsWith(" 0")
+        }
 
         return PowerTelemetry(
             rootGranted = true,
@@ -94,6 +109,7 @@ class McaBypassController(private val rootShell: RootShell) {
     }
 
     fun enableBypass(includeWireless: Boolean): Boolean {
+        if (!shouldWrite(enable = true)) return true
         val sb = StringBuilder()
         sb.append("echo \"$VOTER_CLIENT quick 0\" > $CHARGE_ENABLE_PATH\n")
         sb.append("echo \"$VOTER_CLIENT buck 0\" > $CHARGE_ENABLE_PATH\n")
@@ -105,6 +121,7 @@ class McaBypassController(private val rootShell: RootShell) {
     }
 
     fun disableBypass(): Boolean {
+        if (!shouldWrite(enable = false)) return true
         val cmd = """
             if [ -e $CHARGE_ENABLE_PATH ]; then
                 echo "$VOTER_CLIENT buck 1" > $CHARGE_ENABLE_PATH
@@ -114,6 +131,21 @@ class McaBypassController(private val rootShell: RootShell) {
             fi
         """.trimIndent()
         return rootShell.exec(cmd).ok
+    }
+
+    /**
+     * Cooldown only suppresses duplicate writes of the same state (e.g. repeated
+     * enable/disable requests). Switching direction always writes immediately, so
+     * a real state change is never skipped.
+     */
+    private fun shouldWrite(enable: Boolean): Boolean {
+        val now = System.currentTimeMillis()
+        if (lastWriteWasEnable == enable && now - lastWriteAtMs < WRITE_COOLDOWN_MS) {
+            return false
+        }
+        lastWriteAtMs = now
+        lastWriteWasEnable = enable
+        return true
     }
 
     /**
@@ -129,6 +161,7 @@ class McaBypassController(private val rootShell: RootShell) {
 
     companion object {
         const val CHARGE_ENABLE_PATH = "/sys/class/xm_power/charger/charge_interface/charge_enable"
+        const val WRITE_COOLDOWN_MS = 2000L
         const val VOTER_CLIENT = "hyper_bypass"
 
         private val ACTIVITY_RECORD_PKG_REGEX = Regex("""u\d+\s+([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+)/""")
